@@ -68,7 +68,7 @@ def model_adds_information(events, prints, delay, n_boot=300, seed=0):
     e = events.assign(mkt=market_at(events, prints, delay)).dropna(subset=["mkt"])
     X = np.c_[logit(e.mkt), logit(e.p_home)]
     y, idx = e.home_win.to_numpy(), list(e.reset_index(drop=True).groupby("game").indices.values())
-    fit = lambda i: LogisticRegression(C=1e6).fit(X[i], y[i]).coef_[0][1]
+    fit = lambda i: LogisticRegression(alpha=1e-6).fit(X[i], y[i]).coef_[0][1]
     rng = np.random.default_rng(seed)
     boots = [fit(np.concatenate([idx[k] for k in rng.integers(0, len(idx), len(idx))]))
              for _ in range(n_boot)]
