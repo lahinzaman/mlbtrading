@@ -1,6 +1,7 @@
 # MLB trading on Kalshi: research
 
-Status: **no proven edge. Not ready for real money.** No order-placing code exists.
+Status: **three strategies tested, none profitable. Do not trade real money.** No
+order-placing code exists. August 2026 onward has not been used.
 
 ## Reproduce
 
@@ -9,6 +10,7 @@ Status: **no proven edge. Not ready for real money.** No order-placing code exis
     .venv/bin/python feasibility.py
     .venv/bin/python collect.py --start 2026-03-20 --end 2026-06-30   # about 2 hours
     .venv/bin/python edge_test.py    # about 2 minutes
+    .venv/bin/python maker_test.py   # about 1 minute
     .venv/bin/python -m pytest
 
 Data is cached in `data/` (not committed). August 2026 onward is locked for a
@@ -198,3 +200,42 @@ What did hold up:
        live        ALL maker    2368.3343              1.0190  -0.0601  2.1193
     pregame        ALL taker     163.1168             -3.1891  -6.5174  0.0981
     pregame        ALL maker     163.1168              1.0680  -2.2213  4.3966
+
+## Maker simulation, May-July 2026
+
+Plan committed (c097d1a) before the run. **Main strategy failed**: -1.6c per
+contract at settlement (-3.7 to +0.5) and -1.2c ten minutes after the fill (-1.8
+to -0.6), negative in all three months. Quoting all game lost 1.8c (1.6 to 1.9).
+Touch fills, which ignore the queue, still lost. The one positive row (main, 3c
+width) is noise: its ten-minute result is negative.
+
+Limit: fair value comes from past trades, because past order books are not
+available. A live bot sees the book and could cancel sooner. Only a recorded
+live book can settle that. Any Kalshi maker incentives are not included.
+
+    matched 1631 games, 1631 downloaded
+    1169 unseen games. Cents per contract, after maker fee; 95% intervals by game.
+    
+                           variant  games  contracts        pnl    roi  settle_c  settle_lo  settle_hi  10s_c  60s_c  10min_c  10min_lo  10min_hi  drawdown
+                              MAIN    909   28453.65   -444.970 -0.031    -1.564     -3.672      0.464 -0.554 -1.123   -1.179    -1.755    -0.629   618.190
+    main, touch fills (optimistic)   1163  110731.49   -328.915 -0.006    -0.297     -1.016      0.419  0.243 -0.038   -0.389    -0.704    -0.101   734.771
+                  main, price only    906   29393.80   -509.058 -0.036    -1.732     -3.740      0.261 -0.680 -1.372   -1.547    -2.063    -1.016   785.207
+                          all game   1169  735044.06 -12952.144 -0.034    -1.762     -1.870     -1.649 -1.452 -1.764   -1.958    -2.067    -1.845 12952.144
+             all game, touch fills   1169 1581532.94  -7290.740 -0.009    -0.461     -0.516     -0.400 -0.241 -0.418   -0.513    -0.575    -0.456  7290.740
+              all game, price only   1169  776309.49 -15305.494 -0.039    -1.972     -2.076     -1.864 -1.558 -1.901   -2.031    -2.142    -1.920 15305.494
+                main, latency 0.2s    872   26584.61   -364.400 -0.027    -1.371     -3.527      0.691 -0.407 -1.000   -1.041    -1.614    -0.505   529.985
+                main, latency 3.0s    979   31998.89   -519.739 -0.033    -1.624     -3.470      0.235 -0.790 -1.262   -1.471    -1.969    -0.979   736.653
+                    main, width 0c   1136   64253.96   -481.966 -0.015    -0.750     -1.948      0.434 -0.671 -1.075   -1.399    -1.741    -1.055   883.327
+                    main, width 2c    524   12738.75   -117.228 -0.019    -0.920     -4.055      2.258 -0.424 -1.082   -0.575    -1.498     0.292   340.141
+                    main, width 3c    307    6790.11     97.927  0.030     1.442     -2.780      5.623 -0.268 -0.889   -0.441    -1.988     0.902   115.534
+            all game, latency 0.2s   1169  716469.13 -11000.936 -0.030    -1.535     -1.647     -1.420 -1.259 -1.544   -1.726    -1.834    -1.623 11000.936
+            all game, latency 3.0s   1169  685968.35 -12760.965 -0.036    -1.860     -1.971     -1.750 -1.580 -1.891   -2.038    -2.150    -1.927 12760.965
+                all game, width 0c   1169 1320155.43 -21012.375 -0.031    -1.592     -1.663     -1.520 -1.349 -1.566   -1.690    -1.762    -1.618 21012.375
+                all game, width 2c   1169  458739.06  -8744.624 -0.038    -1.906     -2.078     -1.741 -1.504 -1.868   -2.021    -2.174    -1.866  8744.624
+                all game, width 3c   1169  316851.50  -6035.077 -0.038    -1.905     -2.126     -1.676 -1.483 -1.832   -2.073    -2.275    -1.867  6035.077
+    
+    MAIN by month
+      month  games  contracts      pnl    roi  settle_c  settle_lo  settle_hi  10s_c  60s_c  10min_c  10min_lo  10min_hi  drawdown
+    2026-05    342   11600.97 -320.607 -0.057    -2.764     -5.902      0.315 -0.640 -1.277   -1.152    -2.069    -0.285   373.436
+    2026-06    316    9473.45  -97.307 -0.019    -1.027     -4.593      2.533 -0.431 -0.798   -1.127    -2.034    -0.170   266.228
+    2026-07    251    7379.23  -27.056 -0.008    -0.367     -4.570      3.550 -0.578 -1.296   -1.286    -2.517    -0.292   146.905
