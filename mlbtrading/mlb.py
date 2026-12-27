@@ -1,4 +1,4 @@
-"""MLB schedule and play-by-play, cached under data/mlb."""
+"""MLB schedule and play-by-play, cached under data/mlb_v2."""
 import gzip
 import json
 import time
@@ -9,7 +9,7 @@ import pandas as pd
 import requests
 
 API = "https://statsapi.mlb.com/api/v1"
-CACHE = Path("data/mlb")
+CACHE = Path("data/mlb_v2")  # v2 adds batter and pitcher ids
 
 
 def _get(path, **params):
@@ -46,7 +46,7 @@ def schedule(start, end):
 
 FIELDS = ("allPlays,result,awayScore,homeScore,event,about,isTopInning,inning,startTime,"
           "endTime,isComplete,isScoringPlay,count,outs,matchup,postOnFirst,postOnSecond,"
-          "postOnThird,id")
+          "postOnThird,batter,pitcher,id")
 
 
 def plays(pk):

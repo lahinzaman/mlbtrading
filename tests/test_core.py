@@ -99,3 +99,55 @@ def test_states_after_third_out(monkeypatch):
     s, _ = mlb.states(1)
     assert s.iloc[1][["inning", "is_top", "outs", "on1", "on2"]].tolist() == [10, True, 0, False, True]
     assert s.score_diff.tolist() == [0, 0, -1] and s.runs.tolist() == [0, 0, -1]
+
+
+def fake_states(n_games=600, per=20, edge=0.0, seed=0):
+    rng = np.random.default_rng(seed)
+    n = n_games * per
+    game = np.repeat(np.arange(n_games), per)
+    mid = np.repeat(rng.uniform(.25, .75, n_games), per)
+    bats = np.repeat(rng.normal(0, .02, n_games), per)
+    from mlbtrading.correction import expit, logit
+    p = expit(logit(mid) + edge * bats / .02)
+    won = (rng.random(n_games) < p[::per]).astype(float)
+    return pd.DataFrame(dict(
+        game=game, mid=mid, mid60=mid, mid300=mid, prior=mid, p_model=mid, inning=5, is_top=False,
+        outs=0, next_bats=.315 + bats, home_pit=.315, away_pit=.315, home_pen=.315, away_pen=.315,
+        home_tired=0, away_tired=0, park=8.9, home_win=won[game], target=mid + .1 * edge * bats))
+
+
+@pytest.mark.parametrize("kind", ["outcome", "drift"])
+def test_correction_stays_at_price_without_signal(kind):
+    from mlbtrading import correction
+    e = fake_states()
+    e["target"] = e.mid + np.random.default_rng(1).normal(0, .03, len(e))
+    p = correction.predict(correction.fit(e, kind), e)
+    assert np.abs(p - e.mid).mean() < .02
+
+
+def test_correction_finds_planted_signal():
+    from mlbtrading import correction
+    m = correction.fit(fake_states(1500, edge=.6), "outcome")
+    assert m["b"][correction.FEATURES.index("bats")] > .3
+
+
+def test_context_does_not_leak_the_future(monkeypatch):
+    from mlbtrading import context, mlb
+
+    def play(i, inn, top, outs, batter, pitcher, event="Single"):
+        t = f"2026-07-01T00:{i:02d}:00Z"
+        return dict(about=dict(inning=inn, isTopInning=top, isComplete=True, startTime=t, endTime=t),
+                    count=dict(outs=outs), matchup=dict(batter={"id": batter}, pitcher={"id": pitcher}),
+                    result=dict(homeScore=0, awayScore=0, event=event))
+    base = [play(i, 1, True, 0, 100 + i, 1) for i in range(9)]
+    end = play(12, 1, True, 1, 101, 1)
+
+    def run(second_time_batter, second_pitcher):
+        game = base + [play(10, 1, True, 0, second_time_batter, second_pitcher), end]
+        monkeypatch.setattr(mlb, "plays", lambda pk: game)
+        g = pd.DataFrame([dict(pk=1, start=pd.Timestamp("2026-07-01"), home="A", away="B"),
+                          dict(pk=2, start=pd.Timestamp("2026-07-02"), home="A", away="B")])
+        d = context.build(g)
+        return d[d.ts == d.ts.iloc[8]].drop(columns="game").iloc[0]  # just before that at-bat
+    a, b = run(100, 1), run(999, 2)
+    pd.testing.assert_series_equal(a, b)
