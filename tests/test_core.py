@@ -151,3 +151,34 @@ def test_context_does_not_leak_the_future(monkeypatch):
         return d[d.ts == d.ts.iloc[8]].drop(columns="game").iloc[0]  # just before that at-bat
     a, b = run(100, 1), run(999, 2)
     pd.testing.assert_series_equal(a, b)
+
+
+def quote_sim(trades, **kw):
+    """trades: (ts, taker bought home?, yes price, size)"""
+    from mlbtrading import maker
+    ts, th, y, n = (np.array(c) for c in zip(*trades))
+    opts = dict(latency=1.0, width=.01)
+    opts.update(kw)
+    return maker.simulate(ts.astype(float), th.astype(bool), y.astype(float), n.astype(float),
+                          np.ones(len(ts), bool), np.zeros(len(ts)), **opts)
+
+
+BOOK = [(0, True, .52, 5), (0, False, .48, 5)]  # mid .50 -> we bid .48, offer .52
+
+
+def test_maker_strict_needs_trade_through():
+    assert quote_sim(BOOK + [(10, False, .48, 50)]) == []
+    assert len(quote_sim(BOOK + [(10, False, .48, 50)], strict=False)) == 1
+    (_, side, price, n), = quote_sim(BOOK + [(10, False, .47, 50)])
+    assert (side, n) == (1, 10) and price == pytest.approx(.48)
+
+
+def test_maker_gets_picked_off_at_the_stale_price():
+    crash = BOOK + [(10, True, .32, 5), (10, False, .30, 5), (10.5, False, .30, 50), (12, False, .30, 50)]
+    fills = quote_sim(crash)
+    assert all(f[2] == pytest.approx(.48) for f in fills) and sum(f[3] for f in fills) == 10
+
+
+def test_maker_respects_position_cap():
+    dump = BOOK + [(10 + 5 * k, False, .47 - .02 * k, 99) for k in range(12)]
+    assert sum(f[1] * f[3] for f in quote_sim(dump)) <= 30
